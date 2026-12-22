@@ -1,0 +1,72 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+@AGENTS.md
+
+## コマンド
+
+パッケージマネージャは npm (`package-lock.json`)。
+
+```bash
+npm run dev      # 開発サーバー (http://localhost:3000)
+npm run build    # 本番ビルド
+npm run start    # ビルド結果を起動
+npm run lint     # ESLint
+
+npm test                                   # Vitest (対話端末ではウォッチモード、CI やエージェントからは1回で終了)
+npx vitest run                             # 全テストを1回だけ実行
+npx vitest run __tests__/page.test.tsx     # ファイルを指定して実行
+npx vitest run -t "見出しが表示される"       # テスト名で絞り込んで実行
+
+npx next typegen && npx tsc --noEmit       # 型チェック
+```
+
+`LayoutProps<"/">` のようなルート型は Next.js が `.next/` 配下に生成するグローバル型なので、型チェックの前に `next typegen` (または `dev` / `build`) が必要。
+
+## アーキテクチャ
+
+タスク管理カンバンを作るためのリポジトリ。現時点では `create-next-app` の雛形にテスト環境を足した状態で、カンバンの機能、データ層、状態管理はまだない。
+
+App Router 構成で、アプリのコードは `src/` 配下。インポートエイリアス `@/*` は `./src/*` を指す。
+
+### Next.js の設定 (`next.config.ts`)
+
+- `cacheComponents: true`: データ取得はデフォルトで動的になり、キャッシュする箇所を `use cache` / `cacheLife` / `cacheTag` で指定する。ルートセグメント設定の `runtime` は使えない。クライアント遷移で前のルートは React の `<Activity>` により非表示のまま保持されるため、戻ったときにコンポーネントの state が残る (フォームやダイアログの実装で注意)。
+- `partialPrefetching: true`: `<Link>` のプリフェッチはルートごとの App Shell が基本。URL に依存する内容まで先読みするには `prefetch={true}` を指定する。
+
+この2つに関わる実装の前には `node_modules/next/dist/docs/app/` のドキュメントを確認する。
+
+### スタイリング
+
+Tailwind CSS v4。PostCSS ではなく、`next.config.ts` の Turbopack ルールで `@tailwindcss/turbopack` ローダーを `*.css` に適用している (`postcss.config` はない)。`tailwind.config` もなく、テーマは `src/app/globals.css` の `@theme inline` と CSS 変数で定義する。ダークモードは `prefers-color-scheme` で切り替わる。
+
+## テスト
+
+- Vitest + Testing Library (jsdom)。テストは `__tests__/` に置き、テスト名は日本語で書く。
+- Vitest の `globals` は無効なので、`test` / `expect` などは `vitest` から import する。DOM の後片付けは `vitest.setup.ts` で登録済み。
+- `@testing-library/jest-dom` は入っていないため、`toBeInTheDocument()` などのマッチャーは使えない。
+- Vitest は `async` な Server Component に対応していない。テストできるのは同期的な Server Component と Client Component。
+
+## コーディングルール
+- 変更後は必ず `npm test` でテストが通ることを確認してください
+- 変更は1つの関心事に絞り、小さい単位で行ってください
+- 指示された範囲以外のコードを変更しないでください
+
+## コーディング規約
+- コンポーネントは関数コンポーネントで記述してください
+- 変数名・関数名はキャメルケースで書いてください
+- コミットメッセージは日本語で書いてください
+
+## テストルール
+- 網羅性: 正常系・異常系・境界値を検討してください
+- 可読性: テスト名に条件と期待する結果を明示してください
+- 保守性: 実装の内部構造ではなくユーザーから見た振る舞いをテストしてください
+- 独立性: テスト間で状態を共有しないでください
+- 状態遷移: 画面遷移の順方向・逆方向を検証してください
+- モック方針: 外部依存のみモック化してください
+
+## 禁止事項
+- console.logを本番コードに残さないでください
+- 既存のテストを削除しないでください
+- any型を使用しないでください
