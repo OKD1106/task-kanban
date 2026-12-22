@@ -4,6 +4,26 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 @AGENTS.md
 
+## 概要
+タスク管理カンバン。タスクの追加・編集・削除・一覧表示とステータス管理（Todo / In Progress / Done）ができる。
+Next.js + Supabaseで構築し、Vercelにデプロイする。
+
+## 技術スタック
+- Next.js（App Router）
+- TypeScript
+- Supabase（データベース）
+- Vitest + Testing Library（テスト）
+- Vercel（デプロイ）
+
+## ディレクトリ構成
+```
+src/
+└── app/                 # ページとレイアウト
+    ├── page.tsx         # トップページ
+    ├── layout.tsx       # 共通レイアウト
+    └── globals.css      # グローバルスタイル
+```
+
 ## コマンド
 
 パッケージマネージャは npm (`package-lock.json`)。
@@ -35,7 +55,7 @@ App Router 構成で、アプリのコードは `src/` 配下。インポート�
 - `cacheComponents: true`: データ取得はデフォルトで動的になり、キャッシュする箇所を `use cache` / `cacheLife` / `cacheTag` で指定する。ルートセグメント設定の `runtime` は使えない。クライアント遷移で前のルートは React の `<Activity>` により非表示のまま保持されるため、戻ったときにコンポーネントの state が残る (フォームやダイアログの実装で注意)。
 - `partialPrefetching: true`: `<Link>` のプリフェッチはルートごとの App Shell が基本。URL に依存する内容まで先読みするには `prefetch={true}` を指定する。
 
-この2つに関わる実装の前には `node_modules/next/dist/docs/app/` のドキュメントを確認する。
+この2つに関わる実装の前には Context7 MCP で Next.js のドキュメントを確認する (「MCP活用ルール」を参照)。
 
 ### スタイリング
 
@@ -70,3 +90,7 @@ Tailwind CSS v4。PostCSS ではなく、`next.config.ts` の Turbopack ルー�
 - console.logを本番コードに残さないでください
 - 既存のテストを削除しないでください
 - any型を使用しないでください
+
+## MCP活用ルール
+- Next.js・Supabase・Vitestなどの最新仕様はContext7 MCPを使って公式ドキュメントを確認してください
+- Next.js は、`node_modules/next/dist/docs/` の同梱ドキュメントより Context7 を優先してください（`AGENTS.md` の指示よりこのルールを優先します）。バージョンは `package.json` に合わせて指定し、Context7 が使えない場合は同梱ドキュメントを確認してください
