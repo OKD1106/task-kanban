@@ -1,19 +1,14 @@
 "use client";
 
-import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { DragDropProvider, type DragEndEvent } from "@dnd-kit/react";
+import { PlusIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { DeleteConfirmDialog } from "@/components/DeleteConfirmDialog";
-import { statusColors } from "@/components/statusColors";
+import { dragPlugins, dragSensors } from "@/components/dragSettings";
+import { TaskColumn } from "@/components/TaskColumn";
 import { TaskFormDialog } from "@/components/TaskFormDialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardAction,
-  CardDescription,
-  CardHeader,
-} from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   createTask,
@@ -21,7 +16,9 @@ import {
   listTasks,
   statuses,
   updateTask,
+  updateTaskStatus,
   type Task,
+  type TaskStatus,
 } from "@/lib/tasks/tasks";
 
 export function KanbanBoard() {
@@ -34,6 +31,11 @@ export function KanbanBoard() {
     { mode: "add" } | { mode: "edit"; task: Task } | null
   >(null);
   const [deletingTask, setDeletingTask] = useState<Task | null>(null);
+
+  const [movingIds, setMovingIds] = useState<string[]>([]);
+  const [moveError, setMoveError] = useState<string | null>(null);
+  // キーボードで移動したカードは列をまたぐと作り直されるため、フォーカスを戻す
+  const [focusTaskId, setFocusTaskId] = useState<string | null>(null);
 
   useEffect(() => {
     let ignore = false;
@@ -55,6 +57,40 @@ export function KanbanBoard() {
   function reload() {
     setLoadState("loading");
     setReloadCount((count) => count + 1);
+  }
+
+  function setStatus(id: string, status: TaskStatus) {
+    setTasks((current) =>
+      current.map((task) => (task.id === id ? { ...task, status } : task)),
+    );
+  }
+
+  // 先に画面を移動し、保存に失敗したら元の列に戻す
+  async function moveTask(task: Task, status: TaskStatus) {
+    setMoveError(null);
+    setMovingIds((current) => [...current, task.id]);
+    setStatus(task.id, status);
+    try {
+      await updateTaskStatus(task.id, status);
+    } catch {
+      setStatus(task.id, task.status);
+      setMoveError(
+        `「${task.title}」を移動できませんでした。時間をおいてもう一度お試しください`,
+      );
+    } finally {
+      setMovingIds((current) => current.filter((id) => id !== task.id));
+    }
+  }
+
+  function handleDragEnd({ operation, canceled }: DragEndEvent) {
+    if (canceled) return;
+    const task = tasks.find((item) => item.id === operation.source?.id);
+    const status = statuses.find((item) => item.value === operation.target?.id);
+    if (!task || !status || task.status === status.value) return;
+    setFocusTaskId(
+      operation.activatorEvent instanceof KeyboardEvent ? task.id : null,
+    );
+    void moveTask(task, status.value);
   }
 
   return (
@@ -100,83 +136,32 @@ export function KanbanBoard() {
         </div>
       )}
 
+      {moveError && (
+        <Alert variant="destructive">
+          <AlertDescription>{moveError}</AlertDescription>
+        </Alert>
+      )}
+
       {loadState === "ready" && (
-        <div className="grid items-start gap-4 md:grid-cols-3">
-          {statuses.map((status) => {
-            const columnTasks = tasks.filter(
-              (task) => task.status === status.value,
-            );
-            return (
-              <section
+        <DragDropProvider
+          plugins={dragPlugins}
+          sensors={dragSensors}
+          onDragEnd={handleDragEnd}
+        >
+          <div className="grid items-start gap-4 md:grid-cols-3">
+            {statuses.map((status) => (
+              <TaskColumn
                 key={status.value}
-                aria-labelledby={`column-${status.value}`}
-                className="min-w-0 rounded-xl bg-muted/60 p-3 dark:bg-muted/30"
-              >
-                <div className="mb-3 flex items-center gap-2 px-1">
-                  <span
-                    aria-hidden="true"
-                    className={`size-2.5 rounded-full ${statusColors[status.value]}`}
-                  />
-                  <h2 id={`column-${status.value}`} className="font-semibold">
-                    {status.label}
-                  </h2>
-                  <Badge variant="outline" className="ml-auto bg-background">
-                    {columnTasks.length}
-                    <span className="sr-only">件</span>
-                  </Badge>
-                </div>
-                {columnTasks.length === 0 ? (
-                  <p className="rounded-xl border border-dashed py-6 text-center text-sm text-muted-foreground">
-                    タスクはありません
-                  </p>
-                ) : (
-                  <ul className="flex flex-col gap-2">
-                    {columnTasks.map((task) => (
-                      <li key={task.id}>
-                        <Card
-                          size="sm"
-                          className="shadow-xs transition-shadow hover:shadow-md"
-                        >
-                          <CardHeader>
-                            <h3 className="font-medium wrap-anywhere">
-                              {task.title}
-                            </h3>
-                            {task.description && (
-                              <CardDescription className="wrap-anywhere whitespace-pre-wrap">
-                                {task.description}
-                              </CardDescription>
-                            )}
-                            <CardAction className="flex gap-1">
-                              <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                aria-label={`「${task.title}」を編集`}
-                                title="編集"
-                                onClick={() => setForm({ mode: "edit", task })}
-                              >
-                                <PencilIcon />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                className="hover:bg-destructive/10 hover:text-destructive"
-                                aria-label={`「${task.title}」を削除`}
-                                title="削除"
-                                onClick={() => setDeletingTask(task)}
-                              >
-                                <Trash2Icon />
-                              </Button>
-                            </CardAction>
-                          </CardHeader>
-                        </Card>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-            );
-          })}
-        </div>
+                status={status}
+                tasks={tasks.filter((task) => task.status === status.value)}
+                movingIds={movingIds}
+                focusTaskId={focusTaskId}
+                onEdit={(task) => setForm({ mode: "edit", task })}
+                onDelete={setDeletingTask}
+              />
+            ))}
+          </div>
+        </DragDropProvider>
       )}
 
       {form?.mode === "add" && (

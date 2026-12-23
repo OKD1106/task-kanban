@@ -23,7 +23,10 @@ src/
 │   ├── layout.tsx           # 共通レイアウト
 │   └── globals.css          # グローバルスタイル
 ├── components/
-│   ├── KanbanBoard.tsx          # 一覧の取得と状態管理、3列の表示
+│   ├── KanbanBoard.tsx          # 一覧の取得と状態管理、ドラッグでの移動
+│   ├── TaskColumn.tsx           # 列 (ドロップ先)
+│   ├── TaskCard.tsx             # カード (移動用ハンドル、編集、削除)
+│   ├── dragSettings.ts          # dnd-kit のセンサーと読み上げ文言
 │   ├── TaskFormDialog.tsx       # 追加・編集のダイアログ
 │   ├── TaskForm.tsx             # 追加・編集で共用するフォーム
 │   ├── DeleteConfirmDialog.tsx  # 削除の確認ダイアログ
@@ -67,7 +70,7 @@ npx next typegen && npx tsc --noEmit       # 型チェック
 
 App Router 構成で、アプリのコードは `src/` 配下。インポートエイリアス `@/*` は `./src/*` を指す。
 
-タスクの一覧・追加・編集・削除を実装済み。ステータスは編集フォームで変更する (ドラッグ&ドロップとリアルタイム同期はない)。
+タスクの一覧・追加・編集・削除を実装済み。ステータスは、カードのハンドルを別の列へドラッグするか、編集フォームで変更する (列内の並び替えとリアルタイム同期はない)。
 
 ### データの流れ
 
@@ -75,6 +78,7 @@ App Router 構成で、アプリのコードは `src/` 配下。インポート�
 
 - コンポーネントは Supabase を直接呼ばず、`src/lib/tasks/tasks.ts` の関数を使う。関数は失敗時に throw し、更新・削除は対象が0件でも失敗になる (`.select().single()`)。
 - 状態は `KanbanBoard` の `useState` で持つ。追加・編集は返ってきた行で、削除は成功後に一覧を更新する (再取得はしない)。
+- ドラッグでの移動だけは先に画面を更新し、`updateTaskStatus` で `status` のみを保存する。失敗したら元の列に戻す。保存中のカードは移動・編集・削除できない。
 - Supabase クライアントは最初の操作で作る。レンダリング中に作ると、ビルド時の事前レンダリングで環境変数が必要になる。
 - 入力の上限 (タイトル100文字、説明1000文字) は `validateTaskInput` と DB の check 制約の両方にあるため、変えるときは両方を直す。文字数は DB の `char_length` に合わせてコードポイントで数えるので、`maxLength` 属性は使っていない。
 - ステータスを増やすときは、`tasks.ts` の `statuses` と DB の check 制約を直す。
@@ -114,6 +118,13 @@ shadcn/ui (Radix ベース、`components.json` の `style` は `radix-nova`、�
 - `ui/dialog.tsx` は閉じるボタンの読み上げ名を「閉じる」に変えている。部品を追加・再生成するときは上書きに注意する。
 - ダイアログは開いている間だけマウントし、`DialogTrigger` を使わないため `useReturnFocus` でフォーカスを戻す。
 - 送信中のダイアログは閉じないようにする。
+
+### ドラッグ&ドロップ
+
+`@dnd-kit/react` (0.x 系。旧版の `@dnd-kit/core` とは API が違う) を使う。マウス、タッチ、キーボードで操作できる。
+
+- 移動はハンドルからだけ始める。保存中もフォーカスを保てるよう、ハンドルは `disabled` 属性ではなく `useDraggable` の `disabled` で無効にする。
+- 読み上げの文言は `dragSettings.ts` で日本語にしている。
 
 ### スタイリング
 
@@ -174,6 +185,7 @@ Tailwind CSS v4。PostCSS ではなく、`next.config.ts` の Turbopack ルー�
 - `@testing-library/user-event` は入っていないため、操作は `fireEvent` で行う。
 - タスクを扱うテストは supabase-js をモックせず、`__tests__/helpers/fakeSupabase.ts` の `setupFakeSupabase()` で `fetch` を置き換える。失敗 (`fail`) と応答の保留 (`hold`) も再現できる。`afterEach` で `vi.unstubAllEnvs()` と `vi.unstubAllGlobals()` を呼ぶ。
   - 偽サーバーは `tasks` への今の使い方だけに対応し、並び順や DB の制約は再現しない。クエリやテーブルを増やすときは偽サーバーも更新する。
+- ドラッグのテストは `__tests__/helpers/dnd.ts` の `installDragSupport()` と `dragByKeyboard()` を使う。jsdom にないレイアウトと API を補うため、後片付けで `vi.restoreAllMocks()` も呼ぶ。マウスとタッチの操作はブラウザで確認する。
 - Radix の Select は jsdom にない API を使うため、`__tests__/helpers/radix.ts` の `installRadixSupport()` を使う。Select はキーボード操作 (`keyDown`) で開いて選ぶ。
 - モーダルの表示中は背景が `aria-hidden` になるので、背景の要素はダイアログが閉じるのを待ってから取得する。実際の表示やフォーカスの動きはブラウザで確認する。
 
