@@ -1,8 +1,20 @@
 "use client";
 
+import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { DeleteConfirmDialog } from "@/components/DeleteConfirmDialog";
-import { TaskForm } from "@/components/TaskForm";
+import { statusColors } from "@/components/statusColors";
+import { TaskFormDialog } from "@/components/TaskFormDialog";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardAction,
+  CardDescription,
+  CardHeader,
+} from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   createTask,
   deleteTask,
@@ -12,15 +24,15 @@ import {
   type Task,
 } from "@/lib/tasks/tasks";
 
-const smallButtonClass = "rounded border border-foreground/20 px-2 py-1 text-xs";
-
 export function KanbanBoard() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "error">(
     "loading",
   );
   const [reloadCount, setReloadCount] = useState(0);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [form, setForm] = useState<
+    { mode: "add" } | { mode: "edit"; task: Task } | null
+  >(null);
   const [deletingTask, setDeletingTask] = useState<Task | null>(null);
 
   useEffect(() => {
@@ -46,35 +58,50 @@ export function KanbanBoard() {
   }
 
   return (
-    <div className="flex flex-col gap-8">
-      <section className="max-w-md">
-        <TaskForm
-          label="タスクを追加"
-          submitLabel="追加"
-          failureMessage="追加できませんでした。時間をおいてもう一度お試しください"
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-muted-foreground">
+          ステータスごとにタスクを管理します
+        </p>
+        <Button
+          size="lg"
           disabled={loadState !== "ready"}
-          onSubmit={async (input) => {
-            const created = await createTask(input);
-            setTasks((current) => [...current, created]);
-          }}
-        />
-      </section>
+          onClick={() => setForm({ mode: "add" })}
+        >
+          <PlusIcon data-icon="inline-start" />
+          タスクを追加
+        </Button>
+      </div>
 
-      {loadState === "loading" && <p role="status">読み込み中…</p>}
+      {loadState === "loading" && (
+        <div role="status" className="grid gap-4 md:grid-cols-3">
+          <span className="sr-only">読み込み中…</span>
+          {statuses.map((status) => (
+            <div
+              key={status.value}
+              className="flex flex-col gap-3 rounded-xl bg-muted/60 p-3"
+            >
+              <Skeleton className="h-5 w-24 bg-foreground/10" />
+              <Skeleton className="h-20 bg-foreground/10" />
+              <Skeleton className="h-20 bg-foreground/10" />
+            </div>
+          ))}
+        </div>
+      )}
 
       {loadState === "error" && (
-        <div className="flex flex-col items-start gap-2">
-          <p role="alert" className="text-sm text-red-600 dark:text-red-400">
-            タスクを読み込めませんでした
-          </p>
-          <button type="button" onClick={reload} className={smallButtonClass}>
+        <div className="flex flex-col items-start gap-3">
+          <Alert variant="destructive">
+            <AlertDescription>タスクを読み込めませんでした</AlertDescription>
+          </Alert>
+          <Button variant="outline" onClick={reload}>
             再読み込み
-          </button>
+          </Button>
         </div>
       )}
 
       {loadState === "ready" && (
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid items-start gap-4 md:grid-cols-3">
           {statuses.map((status) => {
             const columnTasks = tasks.filter(
               (task) => task.status === status.value,
@@ -83,74 +110,65 @@ export function KanbanBoard() {
               <section
                 key={status.value}
                 aria-labelledby={`column-${status.value}`}
-                className="rounded-lg bg-foreground/5 p-3"
+                className="min-w-0 rounded-xl bg-muted/60 p-3 dark:bg-muted/30"
               >
-                <h2 id={`column-${status.value}`} className="mb-3 font-semibold">
-                  {status.label}
-                </h2>
+                <div className="mb-3 flex items-center gap-2 px-1">
+                  <span
+                    aria-hidden="true"
+                    className={`size-2.5 rounded-full ${statusColors[status.value]}`}
+                  />
+                  <h2 id={`column-${status.value}`} className="font-semibold">
+                    {status.label}
+                  </h2>
+                  <Badge variant="outline" className="ml-auto bg-background">
+                    {columnTasks.length}
+                    <span className="sr-only">件</span>
+                  </Badge>
+                </div>
                 {columnTasks.length === 0 ? (
-                  <p className="text-sm text-foreground/60">タスクはありません</p>
+                  <p className="rounded-xl border border-dashed py-6 text-center text-sm text-muted-foreground">
+                    タスクはありません
+                  </p>
                 ) : (
                   <ul className="flex flex-col gap-2">
                     {columnTasks.map((task) => (
-                      <li
-                        key={task.id}
-                        className="rounded border border-foreground/10 bg-background p-3"
-                      >
-                        {editingId === task.id ? (
-                          <TaskForm
-                            label="タスクを編集"
-                            submitLabel="保存"
-                            failureMessage="保存できませんでした。時間をおいてもう一度お試しください"
-                            initialValue={{
-                              title: task.title,
-                              description: task.description,
-                              status: task.status,
-                            }}
-                            onCancel={() => setEditingId(null)}
-                            onSubmit={async (input) => {
-                              const updated = await updateTask(task.id, input);
-                              setTasks((current) =>
-                                current.map((item) =>
-                                  item.id === updated.id ? updated : item,
-                                ),
-                              );
-                              // 保存中に別のタスクの編集を始めた場合は閉じない
-                              setEditingId((id) =>
-                                id === updated.id ? null : id,
-                              );
-                            }}
-                          />
-                        ) : (
-                          <>
-                            <h3 className="text-sm font-medium break-words">
+                      <li key={task.id}>
+                        <Card
+                          size="sm"
+                          className="shadow-xs transition-shadow hover:shadow-md"
+                        >
+                          <CardHeader>
+                            <h3 className="font-medium wrap-anywhere">
                               {task.title}
                             </h3>
                             {task.description && (
-                              <p className="mt-1 text-sm break-words whitespace-pre-wrap text-foreground/70">
+                              <CardDescription className="wrap-anywhere whitespace-pre-wrap">
                                 {task.description}
-                              </p>
+                              </CardDescription>
                             )}
-                            <div className="mt-2 flex gap-2">
-                              <button
-                                type="button"
+                            <CardAction className="flex gap-1">
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
                                 aria-label={`「${task.title}」を編集`}
-                                onClick={() => setEditingId(task.id)}
-                                className={smallButtonClass}
+                                title="編集"
+                                onClick={() => setForm({ mode: "edit", task })}
                               >
-                                編集
-                              </button>
-                              <button
-                                type="button"
+                                <PencilIcon />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                className="hover:bg-destructive/10 hover:text-destructive"
                                 aria-label={`「${task.title}」を削除`}
+                                title="削除"
                                 onClick={() => setDeletingTask(task)}
-                                className={smallButtonClass}
                               >
-                                削除
-                              </button>
-                            </div>
-                          </>
-                        )}
+                                <Trash2Icon />
+                              </Button>
+                            </CardAction>
+                          </CardHeader>
+                        </Card>
                       </li>
                     ))}
                   </ul>
@@ -159,6 +177,43 @@ export function KanbanBoard() {
             );
           })}
         </div>
+      )}
+
+      {form?.mode === "add" && (
+        <TaskFormDialog
+          title="タスクを追加"
+          description="タイトル、説明、ステータスを入力してください。"
+          submitLabel="追加"
+          failureMessage="追加できませんでした。時間をおいてもう一度お試しください"
+          onClose={() => setForm(null)}
+          onSubmit={async (input) => {
+            const created = await createTask(input);
+            setTasks((current) => [...current, created]);
+            setForm(null);
+          }}
+        />
+      )}
+
+      {form?.mode === "edit" && (
+        <TaskFormDialog
+          title="タスクを編集"
+          description="内容を変更して保存してください。"
+          submitLabel="保存"
+          failureMessage="保存できませんでした。時間をおいてもう一度お試しください"
+          initialValue={{
+            title: form.task.title,
+            description: form.task.description,
+            status: form.task.status,
+          }}
+          onClose={() => setForm(null)}
+          onSubmit={async (input) => {
+            const updated = await updateTask(form.task.id, input);
+            setTasks((current) =>
+              current.map((item) => (item.id === updated.id ? updated : item)),
+            );
+            setForm(null);
+          }}
+        />
       )}
 
       {deletingTask && (

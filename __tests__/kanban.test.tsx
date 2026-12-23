@@ -1,10 +1,10 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import { KanbanBoard } from "@/components/KanbanBoard";
-import { installDialogSupport } from "./helpers/dialog";
 import { buildTask, setupFakeSupabase, type FakeTask } from "./helpers/fakeSupabase";
+import { installRadixSupport } from "./helpers/radix";
 
-beforeAll(installDialogSupport);
+beforeAll(installRadixSupport);
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -19,6 +19,9 @@ async function renderBoard(tasks: FakeTask[] = []) {
 }
 
 const column = (name: string) => within(screen.getByRole("region", { name }));
+// ダイアログ表示中の背景は aria-hidden になるため、閉じるのを待ってから列を取得する
+const findColumn = async (name: string) =>
+  within(await screen.findByRole("region", { name }));
 const addForm = () => within(screen.getByRole("form", { name: "タスクを追加" }));
 const editForm = () => within(screen.getByRole("form", { name: "タスクを編集" }));
 
@@ -28,8 +31,23 @@ function fill(form: Form, label: string, value: string) {
   fireEvent.change(form.getByLabelText(label), { target: { value } });
 }
 
+// Select はキーボード操作で開いて選ぶ
+function selectStatus(form: Form, label: string) {
+  fireEvent.keyDown(form.getByRole("combobox", { name: "ステータス" }), {
+    key: "ArrowDown",
+  });
+  fireEvent.keyDown(screen.getByRole("option", { name: label }), {
+    key: "Enter",
+  });
+}
+
 const click = (name: string) =>
   fireEvent.click(screen.getByRole("button", { name }));
+
+const openAddDialog = () => click("タスクを追加");
+
+const pressEscape = () =>
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
 
 describe("一覧表示", () => {
   test("タスクがある場合、ステータスに対応する列にタイトルと説明が表示される", async () => {
@@ -59,7 +77,8 @@ describe("一覧表示", () => {
 
     expect(screen.getByRole("status").textContent).toContain("読み込み中");
     expect(
-      screen.getByRole<HTMLButtonElement>("button", { name: "追加" }).disabled,
+      screen.getByRole<HTMLButtonElement>("button", { name: "タスクを追加" })
+        .disabled,
     ).toBe(true);
 
     release();
@@ -83,27 +102,32 @@ describe("一覧表示", () => {
 });
 
 describe("追加", () => {
-  test("入力して追加した場合、選んだ列にすぐ表示され、入力欄が空に戻る", async () => {
+  test("入力して追加した場合、ダイアログが閉じて選んだ列にすぐ表示され、開き直すと入力欄が空になる", async () => {
     const server = await renderBoard();
+    openAddDialog();
 
     fill(addForm(), "タイトル", "  掃除  ");
     fill(addForm(), "説明", "玄関");
-    fill(addForm(), "ステータス", "in_progress");
+    selectStatus(addForm(), "In Progress");
     click("追加");
 
-    expect(await column("In Progress").findByText("掃除")).toBeDefined();
+    expect(await (await findColumn("In Progress")).findByText("掃除")).toBeDefined();
     expect(column("In Progress").getByText("玄関")).toBeDefined();
-    expect(addForm().getByLabelText<HTMLInputElement>("タイトル").value).toBe("");
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(server.tasks[0]).toMatchObject({
       title: "掃除",
       status: "in_progress",
     });
+
+    openAddDialog();
+    expect(addForm().getByLabelText<HTMLInputElement>("タイトル").value).toBe("");
   });
 
   test.each(["", "   "])(
     "タイトルが「%s」の場合、エラーが表示され、送信されない",
     async (title) => {
       const server = await renderBoard();
+      openAddDialog();
 
       fill(addForm(), "タイトル", title);
       click("追加");
@@ -121,12 +145,13 @@ describe("追加", () => {
     ["説明が1000文字", "掃除", "あ".repeat(1000)],
   ])("%sの場合、追加される", async (_, title, description) => {
     const server = await renderBoard();
+    openAddDialog();
 
     fill(addForm(), "タイトル", title);
     fill(addForm(), "説明", description);
     click("追加");
 
-    expect(await column("Todo").findByText(title)).toBeDefined();
+    expect(await (await findColumn("Todo")).findByText(title)).toBeDefined();
     expect(server.tasks).toHaveLength(1);
   });
 
@@ -137,6 +162,7 @@ describe("追加", () => {
     "%sの場合、エラーが表示され、送信されない",
     async (_, title, description, message) => {
       const server = await renderBoard();
+      openAddDialog();
 
       fill(addForm(), "タイトル", title);
       fill(addForm(), "説明", description);
@@ -150,6 +176,7 @@ describe("追加", () => {
   test("保存に失敗した場合、エラーが表示され、入力内容が残る", async () => {
     const server = await renderBoard();
     server.fail("POST");
+    openAddDialog();
 
     fill(addForm(), "タイトル", "掃除");
     click("追加");
@@ -159,19 +186,61 @@ describe("追加", () => {
     expect(addForm().getByLabelText<HTMLInputElement>("タイトル").value).toBe(
       "掃除",
     );
+
+    pressEscape();
     expect(column("Todo").queryByText("掃除", { selector: "h3" })).toBeNull();
+  });
+
+  test.each([
+    ["キャンセルボタン", () => click("キャンセル")],
+    ["閉じるボタン", () => click("閉じる")],
+    ["Esc キー", pressEscape],
+  ])(
+    "%sで閉じた場合、追加されず、開き直すと入力欄が空になる",
+    async (_, close) => {
+      const server = await renderBoard();
+      openAddDialog();
+      fill(addForm(), "タイトル", "掃除");
+
+      close();
+
+      expect(screen.queryByRole("dialog")).toBeNull();
+      openAddDialog();
+      expect(addForm().getByLabelText<HTMLInputElement>("タイトル").value).toBe(
+        "",
+      );
+      expect(server.requests).not.toContain("POST");
+    },
+  );
+
+  test("送信中の場合、Esc キーやキャンセルでダイアログを閉じられない", async () => {
+    const server = await renderBoard();
+    const release = server.hold("POST");
+    openAddDialog();
+    fill(addForm(), "タイトル", "掃除");
+    click("追加");
+
+    pressEscape();
+    click("キャンセル");
+
+    expect(screen.getByRole("dialog", { name: "タスクを追加" })).toBeDefined();
+    expect(screen.queryByRole("button", { name: "閉じる" })).toBeNull();
+
+    release();
+    await (await findColumn("Todo")).findByText("掃除", { selector: "h3" });
   });
 
   test("送信中に追加ボタンをもう一度押した場合、タスクは1件だけ追加される", async () => {
     const server = await renderBoard();
     const release = server.hold("POST");
+    openAddDialog();
 
     fill(addForm(), "タイトル", "掃除");
     click("追加");
     click("追加");
     release();
 
-    await column("Todo").findByText("掃除", { selector: "h3" });
+    await (await findColumn("Todo")).findByText("掃除", { selector: "h3" });
     expect(server.tasks).toHaveLength(1);
   });
 });
@@ -188,10 +257,10 @@ describe("編集", () => {
       click("「牛乳を買う」を編集");
       fill(editForm(), "タイトル", "豆乳を買う");
       fill(editForm(), "説明", "2本");
-      fill(editForm(), "ステータス", toStatus);
+      selectStatus(editForm(), to);
       click("保存");
 
-      expect(await column(to).findByText("豆乳を買う")).toBeDefined();
+      expect(await (await findColumn(to)).findByText("豆乳を買う")).toBeDefined();
       expect(column(to).getByText("2本")).toBeDefined();
       expect(column(from).queryByText("豆乳を買う")).toBeNull();
       expect(screen.queryByRole("form", { name: "タスクを編集" })).toBeNull();
@@ -209,6 +278,18 @@ describe("編集", () => {
     fill(editForm(), "タイトル", "豆乳を買う");
     click("キャンセル");
 
+    expect(column("Todo").getByText("牛乳を買う")).toBeDefined();
+    expect(server.requests).not.toContain("PATCH");
+  });
+
+  test("Esc キーで閉じた場合、変更は保存されず元の内容が表示される", async () => {
+    const server = await renderBoard([buildTask()]);
+
+    click("「牛乳を買う」を編集");
+    fill(editForm(), "タイトル", "豆乳を買う");
+    pressEscape();
+
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(column("Todo").getByText("牛乳を買う")).toBeDefined();
     expect(server.requests).not.toContain("PATCH");
   });
@@ -260,7 +341,8 @@ describe("削除", () => {
     click("「牛乳を買う」を削除");
 
     expect(
-      screen.getByRole("dialog", { name: "タスクを削除しますか？" }).textContent,
+      screen.getByRole("alertdialog", { name: "タスクを削除しますか？" })
+        .textContent,
     ).toContain("牛乳を買う");
     expect(server.requests).not.toContain("DELETE");
   });
@@ -271,7 +353,7 @@ describe("削除", () => {
     click("「牛乳を買う」を削除");
     click("キャンセル");
 
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(column("Todo").getByText("牛乳を買う")).toBeDefined();
     expect(server.requests).not.toContain("DELETE");
   });
@@ -280,13 +362,9 @@ describe("削除", () => {
     await renderBoard([buildTask()]);
 
     click("「牛乳を買う」を削除");
-    // ブラウザは Esc キーで dialog に cancel イベントを送る
-    fireEvent(
-      screen.getByRole("dialog"),
-      new Event("cancel", { cancelable: true }),
-    );
+    pressEscape();
 
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(column("Todo").getByText("牛乳を買う")).toBeDefined();
   });
 
@@ -296,8 +374,8 @@ describe("削除", () => {
     click("「牛乳を買う」を削除");
     click("削除する");
 
-    expect(await column("Todo").findByText("タスクはありません")).toBeDefined();
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(await (await findColumn("Todo")).findByText("タスクはありません")).toBeDefined();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(server.tasks).toHaveLength(0);
   });
 
@@ -310,6 +388,23 @@ describe("削除", () => {
 
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("削除できませんでした");
+
+    click("キャンセル");
     expect(column("Todo").getByText("牛乳を買う", { selector: "h3" })).toBeDefined();
+  });
+
+  test("削除中の場合、Esc キーやキャンセルでダイアログを閉じられない", async () => {
+    const server = await renderBoard([buildTask()]);
+    const release = server.hold("DELETE");
+    click("「牛乳を買う」を削除");
+    click("削除する");
+
+    pressEscape();
+    click("キャンセル");
+
+    expect(screen.getByRole("alertdialog")).toBeDefined();
+
+    release();
+    await (await findColumn("Todo")).findByText("タスクはありません");
   });
 });

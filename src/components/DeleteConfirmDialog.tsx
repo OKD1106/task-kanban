@@ -1,6 +1,18 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useState } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { useReturnFocus } from "@/components/useReturnFocus";
 
 type Props = {
   taskTitle: string;
@@ -9,17 +21,11 @@ type Props = {
   onCancel: () => void;
 };
 
+// 開いている間だけマウントする
 export function DeleteConfirmDialog({ taskTitle, onConfirm, onCancel }: Props) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const headingId = useId();
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    const dialog = ref.current;
-    dialog?.showModal();
-    return () => dialog?.close();
-  }, []);
+  const returnFocus = useReturnFocus();
 
   async function handleConfirm() {
     setPending(true);
@@ -33,49 +39,40 @@ export function DeleteConfirmDialog({ taskTitle, onConfirm, onCancel }: Props) {
   }
 
   return (
-    <dialog
-      ref={ref}
-      aria-labelledby={headingId}
-      // Esc キー: 閉じるかどうかは state で管理する
-      onCancel={(event) => {
-        event.preventDefault();
-        if (!pending) onCancel();
+    <AlertDialog
+      open
+      // 削除中は Esc キーで閉じない
+      onOpenChange={(open) => {
+        if (!open && !pending) onCancel();
       }}
-      // ブラウザが強制的に閉じた場合も state を合わせる
-      onClose={() => {
-        if (!ref.current?.open) onCancel();
-      }}
-      className="m-auto w-full max-w-sm rounded-lg border border-foreground/20 bg-background p-6 text-foreground backdrop:bg-black/50"
     >
-      <h2 id={headingId} className="text-lg font-semibold">
-        タスクを削除しますか？
-      </h2>
-      <p className="mt-2 text-sm break-words">
-        「{taskTitle}」を削除します。この操作は取り消せません。
-      </p>
-      {failed && (
-        <p role="alert" className="mt-2 text-sm text-red-600 dark:text-red-400">
-          削除できませんでした。時間をおいてもう一度お試しください
-        </p>
-      )}
-      <div className="mt-4 flex justify-end gap-2">
-        <button
-          type="button"
-          disabled={pending}
-          onClick={onCancel}
-          className="rounded border border-foreground/20 px-4 py-2 text-sm disabled:opacity-50"
-        >
-          キャンセル
-        </button>
-        <button
-          type="button"
-          disabled={pending}
-          onClick={handleConfirm}
-          className="rounded bg-red-600 px-4 py-2 text-sm text-white disabled:opacity-50"
-        >
-          削除する
-        </button>
-      </div>
-    </dialog>
+      <AlertDialogContent onCloseAutoFocus={returnFocus}>
+        <AlertDialogHeader>
+          <AlertDialogTitle>タスクを削除しますか？</AlertDialogTitle>
+          <AlertDialogDescription className="wrap-anywhere">
+            「{taskTitle}」を削除します。この操作は取り消せません。
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        {failed && (
+          <Alert variant="destructive">
+            <AlertDescription>
+              削除できませんでした。時間をおいてもう一度お試しください
+            </AlertDescription>
+          </Alert>
+        )}
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={pending}>キャンセル</AlertDialogCancel>
+          {/* 結果が出るまで開いたままにするため、AlertDialogAction は使わない */}
+          <Button
+            type="button"
+            variant="destructive"
+            disabled={pending}
+            onClick={handleConfirm}
+          >
+            削除する
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
