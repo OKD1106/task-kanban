@@ -1,7 +1,11 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import { KanbanBoard } from "@/components/KanbanBoard";
-import { dragByKeyboard, installDragSupport } from "./helpers/dnd";
+import {
+  dragByKeyboard,
+  installDragSupport,
+  touchHandle,
+} from "./helpers/dnd";
 import { buildTask, setupFakeSupabase, type FakeTask } from "./helpers/fakeSupabase";
 import { installRadixSupport } from "./helpers/radix";
 
@@ -457,6 +461,15 @@ describe("ドラッグでの移動", () => {
 
     expect(column("Todo").getByText("牛乳を買う", heading)).toBeDefined();
     expect(server.requests).not.toContain("PATCH");
+  });
+
+  test("ハンドルに指で触れた場合、長押しせずにすぐつかめる", async () => {
+    await renderDraggable([buildTask()]);
+
+    const handle = await touchHandle("牛乳を買う");
+
+    expect(handle.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.pointerUp(document, { pointerType: "touch" });
   });
 
   test("同じ列に置いた場合、保存されない", async () => {

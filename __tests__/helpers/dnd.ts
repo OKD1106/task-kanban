@@ -12,6 +12,7 @@ export function installDragSupport() {
   });
   Object.assign(Element.prototype, {
     getAnimations: () => [],
+    setPointerCapture() {},
     animate: () => ({
       finished: Promise.resolve(),
       finish() {},
@@ -53,6 +54,20 @@ const settle = () =>
 async function press(element: Element, key: string) {
   fireEvent.keyDown(element, { key, code: key === " " ? "Space" : key });
   await settle();
+}
+
+// ハンドルに指で触れた直後の状態にする。長押しの時間は待たない
+export async function touchHandle(taskTitle: string) {
+  const handle = screen.getByRole("button", { name: `「${taskTitle}」を移動` });
+  fireEvent.pointerDown(handle, {
+    pointerType: "touch",
+    isPrimary: true,
+    button: 0,
+    clientX: 20,
+    clientY: 60,
+  });
+  await settle();
+  return handle;
 }
 
 // ハンドルをキーボードでつかみ、矢印キーで動かしてから、置くか取り消す

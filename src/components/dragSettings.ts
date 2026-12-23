@@ -49,6 +49,7 @@ export const dragPlugins: ManagerInput["plugins"] = (defaults) => [
 
 // 矢印キー1回の移動量を広げ、少ない操作で隣の列に届くようにする (Shift で5倍)
 export const dragSensors: ManagerInput["sensors"] = [
-  PointerSensor,
+  // ドラッグはハンドルからだけ始まり、ハンドル上ではスクロールしないので、長押しを待たない
+  PointerSensor.configure({ activationConstraints: () => undefined }),
   KeyboardSensor.configure({ offset: 50 }),
 ];
