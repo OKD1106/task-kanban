@@ -43,7 +43,7 @@ src/
 └── instrumentation.ts           # サーバー起動時の処理
 __tests__/
 ├── *.test.ts(x)                 # テスト
-└── helpers/                     # Supabase の偽サーバー、Radix UI 用の jsdom 補助
+└── helpers/                     # Supabase の偽サーバー、Radix UI とドラッグ用の jsdom 補助
 ```
 
 ## コマンド
@@ -109,6 +109,15 @@ App Router 構成で、アプリのコードは `src/` 配下。インポート�
   - 確認先は `/auth/v1/health` で、URL とキーの検証まで。データベースへの問い合わせは確認しない。
   - `/rest/v1/` のルートは公開可能キーだと 401 になるため、接続確認には使わない。
   - 失敗のメッセージには URL が含まれる。
+
+### デプロイ (Vercel)
+
+Vercel に GitHub 連携でデプロイしている。公開 URL はここに書かず、Vercel のダッシュボードで確認する。
+
+- `main` へのプッシュで本番環境に、それ以外のブランチへのプッシュでプレビュー環境に自動デプロイされる。`main` へのプッシュはそのまま公開になるので、事前にテスト、lint、型チェックを通す。
+- ローカルのコミットやマージは、プッシュするまで反映されない。
+- 環境変数 (`NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`) は Vercel のプロジェクト設定で管理する (`.env.local` は使われない)。`NEXT_PUBLIC_` の値はビルド時に埋め込まれるため、変更したら再デプロイする。
+- 認証がないため、公開 URL を知る人は誰でもタスクを操作できる。
 
 ### UI コンポーネント
 
