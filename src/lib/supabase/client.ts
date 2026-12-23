@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import type { Database } from "@/lib/supabase/database.types";
 
 export function createSupabaseClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -10,5 +11,5 @@ export function createSupabaseClient() {
     );
   }
 
-  return createClient(url, publishableKey);
+  return createClient<Database>(url, publishableKey);
 }
