@@ -22,10 +22,20 @@ src/
 │   ├── page.tsx             # トップページ
 │   ├── layout.tsx           # 共通レイアウト
 │   └── globals.css          # グローバルスタイル
-├── lib/supabase/
-│   ├── client.ts            # Supabase クライアントの作成
-│   └── checkConnection.ts   # 接続確認
-└── instrumentation.ts       # サーバー起動時の処理
+├── components/
+│   ├── KanbanBoard.tsx          # 一覧の取得と状態管理、3列の表示
+│   ├── TaskForm.tsx             # 追加・編集で共用するフォーム
+│   └── DeleteConfirmDialog.tsx  # 削除の確認ダイアログ
+├── lib/
+│   ├── tasks/tasks.ts           # タスクの型、ステータス定義、入力検証、CRUD
+│   └── supabase/
+│       ├── client.ts            # Supabase クライアントの作成
+│       ├── database.types.ts    # テーブルの型 (Supabase MCP で生成)
+│       └── checkConnection.ts   # 接続確認
+└── instrumentation.ts           # サーバー起動時の処理
+__tests__/
+├── *.test.ts(x)                 # テスト
+└── helpers/                     # Supabase の偽サーバー、<dialog> の代替
 ```
 
 ## コマンド
@@ -50,9 +60,19 @@ npx next typegen && npx tsc --noEmit       # 型チェック
 
 ## アーキテクチャ
 
-タスク管理カンバンを作るためのリポジトリ。現時点では `create-next-app` の雛形にテスト環境と Supabase の接続設定を足した状態で、カンバンの機能、テーブル、データアクセス、状態管理はまだない。
-
 App Router 構成で、アプリのコードは `src/` 配下。インポートエイリアス `@/*` は `./src/*` を指す。
+
+タスクの一覧・追加・編集・削除を実装済み。ステータスは編集フォームで変更する (ドラッグ&ドロップとリアルタイム同期はない)。
+
+### データの流れ
+
+`page.tsx` (Server Component) は見出しと `KanbanBoard` を置くだけで、データはブラウザから Supabase に直接読み書きする (Server Actions や Route Handler は使っていない)。
+
+- コンポーネントは Supabase を直接呼ばず、`src/lib/tasks/tasks.ts` の関数を使う。関数は失敗時に throw し、更新・削除は対象が0件でも失敗になる (`.select().single()`)。
+- 状態は `KanbanBoard` の `useState` で持つ。追加・編集は返ってきた行で、削除は成功後に一覧を更新する (再取得はしない)。
+- Supabase クライアントは最初の操作で作る。レンダリング中に作ると、ビルド時の事前レンダリングで環境変数が必要になる。
+- 入力の上限 (タイトル100文字、説明1000文字) は `validateTaskInput` と DB の check 制約の両方にあるため、変えるときは両方を直す。文字数は DB の `char_length` に合わせてコードポイントで数えるので、`maxLength` 属性は使っていない。
+- ステータスを増やすときは、`tasks.ts` の `statuses` と DB の check 制約を直す。
 
 ### Next.js の設定 (`next.config.ts`)
 
@@ -71,6 +91,11 @@ App Router 構成で、アプリのコードは `src/` 配下。インポート�
 - クライアントは `src/lib/supabase/client.ts` の `createSupabaseClient()` で作る (`@supabase/supabase-js`)。
 - `NEXT_PUBLIC_` の値はブラウザに公開される。secret キーや `service_role` キーは入れない。公開可能キーで誰でもアクセスできるため、テーブルを作るときは RLS を有効にする。
 - 認証は未導入。Cookie でセッションを扱う場合は `@supabase/ssr` の追加が必要。
+- テーブルは `public.tasks` のみ。列は `id` (uuid)、`title`、`description` (既定は空文字)、`status` (`todo` / `in_progress` / `done`)、`created_at`。一覧は `created_at` の昇順。
+- `tasks` は RLS 有効で、`anon` に select / insert / update / delete を許可している (ポリシーの条件はすべて `true`)。URL を知る人は誰でも操作できる。認証を導入するときは、`authenticated` への権限付与 (現在はない) とポリシーの見直しが必要。
+- スキーマの変更は Supabase MCP の `apply_migration` で行う。マイグレーションはリモートにだけあり、リポジトリに SQL ファイルはない。
+  - 新しいテーブルでは、RLS の有効化、ポリシー、ロールへの `grant` をまとめて指定する。
+  - 変更後は `get_advisors` (security) で確認し、`generate_typescript_types` の結果で `database.types.ts` を更新する (現在は `Tables<>` などの補助型を省いている)。
 - サーバー起動時に `src/instrumentation.ts` が接続を確認する。失敗したときだけ `console.error` で出力し、サーバーの起動は止めない。成功時は何も出力しない。
   - 確認先は `/auth/v1/health` で、URL とキーの検証まで。データベースへの問い合わせは確認しない。
   - `/rest/v1/` のルートは公開可能キーだと 401 になるため、接続確認には使わない。
@@ -86,6 +111,10 @@ Tailwind CSS v4。PostCSS ではなく、`next.config.ts` の Turbopack ルー�
 - Vitest の `globals` は無効なので、`test` / `expect` などは `vitest` から import する。DOM の後片付けは `vitest.setup.ts` で登録済み。
 - `@testing-library/jest-dom` は入っていないため、`toBeInTheDocument()` などのマッチャーは使えない。
 - Vitest は `async` な Server Component に対応していない。テストできるのは同期的な Server Component と Client Component。
+- `@testing-library/user-event` は入っていないため、操作は `fireEvent` で行う。
+- タスクを扱うテストは supabase-js をモックせず、`__tests__/helpers/fakeSupabase.ts` の `setupFakeSupabase()` で `fetch` を置き換える。失敗 (`fail`) と応答の保留 (`hold`) も再現できる。`afterEach` で `vi.unstubAllEnvs()` と `vi.unstubAllGlobals()` を呼ぶ。
+  - 偽サーバーは `tasks` への今の使い方だけに対応し、並び順や DB の制約は再現しない。クエリやテーブルを増やすときは偽サーバーも更新する。
+- jsdom は `<dialog>` の `showModal` / `close` を実装していないので、`__tests__/helpers/dialog.ts` の `installDialogSupport()` を使う。実際の表示や Esc キーの動作はブラウザで確認する。
 
 ## コーディングルール
 - 変更後は必ず `npm test` でテストが通ることを確認してください
