@@ -24,9 +24,14 @@ src/
 │   └── globals.css          # グローバルスタイル
 ├── components/
 │   ├── KanbanBoard.tsx          # 一覧の取得と状態管理、3列の表示
+│   ├── TaskFormDialog.tsx       # 追加・編集のダイアログ
 │   ├── TaskForm.tsx             # 追加・編集で共用するフォーム
-│   └── DeleteConfirmDialog.tsx  # 削除の確認ダイアログ
+│   ├── DeleteConfirmDialog.tsx  # 削除の確認ダイアログ
+│   ├── statusColors.ts          # ステータスの色の目印
+│   ├── useReturnFocus.ts        # ダイアログを閉じたときにフォーカスを戻す
+│   └── ui/                      # shadcn/ui の部品
 ├── lib/
+│   ├── utils.ts                 # cn (shadcn CLI が生成)
 │   ├── tasks/tasks.ts           # タスクの型、ステータス定義、入力検証、CRUD
 │   └── supabase/
 │       ├── client.ts            # Supabase クライアントの作成
@@ -35,7 +40,7 @@ src/
 └── instrumentation.ts           # サーバー起動時の処理
 __tests__/
 ├── *.test.ts(x)                 # テスト
-└── helpers/                     # Supabase の偽サーバー、<dialog> の代替
+└── helpers/                     # Supabase の偽サーバー、Radix UI 用の jsdom 補助
 ```
 
 ## コマンド
@@ -101,9 +106,64 @@ App Router 構成で、アプリのコードは `src/` 配下。インポート�
   - `/rest/v1/` のルートは公開可能キーだと 401 になるため、接続確認には使わない。
   - 失敗のメッセージには URL が含まれる。
 
+### UI コンポーネント
+
+shadcn/ui (Radix ベース、`components.json` の `style` は `radix-nova`、アイコンは lucide-react)。
+
+- 部品の追加は `npx shadcn@latest add <name>`。`cn` は `cn` パッケージから import する。
+- `ui/dialog.tsx` は閉じるボタンの読み上げ名を「閉じる」に変えている。部品を追加・再生成するときは上書きに注意する。
+- ダイアログは開いている間だけマウントし、`DialogTrigger` を使わないため `useReturnFocus` でフォーカスを戻す。
+- 送信中のダイアログは閉じないようにする。
+
 ### スタイリング
 
-Tailwind CSS v4。PostCSS ではなく、`next.config.ts` の Turbopack ルールで `@tailwindcss/turbopack` ローダーを `*.css` に適用している (`postcss.config` はない)。`tailwind.config` もなく、テーマは `src/app/globals.css` の `@theme inline` と CSS 変数で定義する。ダークモードは `prefers-color-scheme` で切り替わる。
+Tailwind CSS v4。PostCSS ではなく、`next.config.ts` の Turbopack ルールで `@tailwindcss/turbopack` ローダーを `*.css` に適用している (`postcss.config` はない)。`tailwind.config` もなく、テーマは `src/app/globals.css` の `@theme inline` と CSS 変数で定義する。ダークモードは `prefers-color-scheme` で切り替わる (`.dark` クラスは使わないので、shadcn CLI が `@custom-variant dark` や `.dark` を追加した場合は戻す)。
+
+## デザインルール
+
+画面を追加・変更するときは、以下に合わせる。
+
+### 部品
+
+- ボタン、入力欄、選択欄、ダイアログなどは素の HTML 要素で作らず、`@/components/ui` の shadcn/ui を使う。足りない部品は `shadcn add` で追加する。
+- `components/ui/` のファイルは原則そのまま使い、見た目の調整は利用側の `className` と `variant` / `size` で行う。
+- 使い分け:
+
+| 用途 | 部品 |
+| --- | --- |
+| 画面の主操作 | `Button` (default)。一覧上部の追加ボタンは `size="lg"` |
+| キャンセル・再読み込み | `Button variant="outline"` |
+| カード内の操作 | `Button variant="ghost" size="icon-sm"` |
+| 削除の実行 | `Button variant="destructive"` |
+| 入力を伴う操作 | `Dialog` |
+| 取り消せない操作の確認 | `AlertDialog` |
+| エラー表示 | `Alert variant="destructive"` |
+| 読み込み中 | `Skeleton` (実際の配置に近い形にする) |
+| 件数などの補足 | `Badge` |
+
+### 色
+
+- ニュートラル (白・黒・グレー) を基調にし、`bg-background` / `bg-muted` / `text-muted-foreground` / `text-destructive` などのテーマ変数で指定する。`text-red-600` や `#fff` などの固定色は使わない。テーマ変数はライトとダークの両方に定義する。
+- 例外はステータスの色の目印だけ。`src/components/statusColors.ts` で定義する (Todo は sky、In Progress は amber、Done は emerald)。
+- 色だけで情報を伝えない。色の目印には文字のラベルを添え、目印は `aria-hidden="true"` にする。
+
+### レイアウトと文字
+
+- ページの幅と余白は `mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12`。
+- ボードはモバイルで1列、`md` 以上で3列。幅 375px で横スクロールが出ないようにする。
+- 間隔は、列の間とセクションの間が `gap-4`、カードの間が `gap-2`、フォームの項目間が `gap-4`、ラベルと入力欄の間が `gap-2`。
+- 角丸は列・カードが `rounded-xl`。影は控えめにする (カードは `shadow-xs`、ホバーで `shadow-md`)。
+- 見出しは、ページが `text-3xl font-bold tracking-tight`、列が `font-semibold`、カードが `font-medium`。
+- 利用者が入力した文字列には `wrap-anywhere` を付け、長い単語ではみ出さないようにする。説明は `whitespace-pre-wrap` で改行を保つ。
+- 0件のときは、点線の枠と `text-muted-foreground` の案内文を表示する。
+
+### 操作とアクセシビリティ
+
+- 画面の文言は日本語にする (ステータス名の Todo / In Progress / Done は除く)。shadcn/ui の生成コードに含まれる英語の読み上げ文言も直す。
+- アイコンは lucide-react を使う。アイコンだけのボタンには、対象が分かる `aria-label` (例: `「牛乳を買う」を編集`) と `title` を付ける。
+- 入力欄は `Label` と関連付ける。
+- 長い内容のダイアログは、高さを画面内に収めてスクロールできるようにする。
+- 見た目を変えたら、Playwright MCP で幅 1280px と 375px、ライトとダークの表示を確認する。
 
 ## テスト
 
@@ -114,7 +174,8 @@ Tailwind CSS v4。PostCSS ではなく、`next.config.ts` の Turbopack ルー�
 - `@testing-library/user-event` は入っていないため、操作は `fireEvent` で行う。
 - タスクを扱うテストは supabase-js をモックせず、`__tests__/helpers/fakeSupabase.ts` の `setupFakeSupabase()` で `fetch` を置き換える。失敗 (`fail`) と応答の保留 (`hold`) も再現できる。`afterEach` で `vi.unstubAllEnvs()` と `vi.unstubAllGlobals()` を呼ぶ。
   - 偽サーバーは `tasks` への今の使い方だけに対応し、並び順や DB の制約は再現しない。クエリやテーブルを増やすときは偽サーバーも更新する。
-- jsdom は `<dialog>` の `showModal` / `close` を実装していないので、`__tests__/helpers/dialog.ts` の `installDialogSupport()` を使う。実際の表示や Esc キーの動作はブラウザで確認する。
+- Radix の Select は jsdom にない API を使うため、`__tests__/helpers/radix.ts` の `installRadixSupport()` を使う。Select はキーボード操作 (`keyDown`) で開いて選ぶ。
+- モーダルの表示中は背景が `aria-hidden` になるので、背景の要素はダイアログが閉じるのを待ってから取得する。実際の表示やフォーカスの動きはブラウザで確認する。
 
 ## コーディングルール
 - 変更後は必ず `npm test` でテストが通ることを確認してください
