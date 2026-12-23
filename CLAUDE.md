@@ -18,10 +18,14 @@ Next.js + Supabaseで構築し、Vercelにデプロイする。
 ## ディレクトリ構成
 ```
 src/
-└── app/                 # ページとレイアウト
-    ├── page.tsx         # トップページ
-    ├── layout.tsx       # 共通レイアウト
-    └── globals.css      # グローバルスタイル
+├── app/                     # ページとレイアウト
+│   ├── page.tsx             # トップページ
+│   ├── layout.tsx           # 共通レイアウト
+│   └── globals.css          # グローバルスタイル
+├── lib/supabase/
+│   ├── client.ts            # Supabase クライアントの作成
+│   └── checkConnection.ts   # 接続確認
+└── instrumentation.ts       # サーバー起動時の処理
 ```
 
 ## コマンド
@@ -46,7 +50,7 @@ npx next typegen && npx tsc --noEmit       # 型チェック
 
 ## アーキテクチャ
 
-タスク管理カンバンを作るためのリポジトリ。現時点では `create-next-app` の雛形にテスト環境を足した状態で、カンバンの機能、データ層、状態管理はまだない。
+タスク管理カンバンを作るためのリポジトリ。現時点では `create-next-app` の雛形にテスト環境と Supabase の接続設定を足した状態で、カンバンの機能、テーブル、データアクセス、状態管理はまだない。
 
 App Router 構成で、アプリのコードは `src/` 配下。インポートエイリアス `@/*` は `./src/*` を指す。
 
@@ -56,6 +60,21 @@ App Router 構成で、アプリのコードは `src/` 配下。インポート�
 - `partialPrefetching: true`: `<Link>` のプリフェッチはルートごとの App Shell が基本。URL に依存する内容まで先読みするには `prefetch={true}` を指定する。
 
 この2つに関わる実装の前には Context7 MCP で Next.js のドキュメントを確認する (「MCP活用ルール」を参照)。
+
+### Supabase
+
+プロジェクト名は `task-kanban` (東京リージョン)。テーブルやキーなどの現状は Supabase MCP で確認する。
+
+- 環境変数は `.env.example` を雛形にして `.env.local` に設定する。`.env.local` は読み取り禁止で、コミットもしない。
+  - `NEXT_PUBLIC_SUPABASE_URL`
+  - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
+- クライアントは `src/lib/supabase/client.ts` の `createSupabaseClient()` で作る (`@supabase/supabase-js`)。
+- `NEXT_PUBLIC_` の値はブラウザに公開される。secret キーや `service_role` キーは入れない。公開可能キーで誰でもアクセスできるため、テーブルを作るときは RLS を有効にする。
+- 認証は未導入。Cookie でセッションを扱う場合は `@supabase/ssr` の追加が必要。
+- サーバー起動時に `src/instrumentation.ts` が接続を確認する。失敗したときだけ `console.error` で出力し、サーバーの起動は止めない。成功時は何も出力しない。
+  - 確認先は `/auth/v1/health` で、URL とキーの検証まで。データベースへの問い合わせは確認しない。
+  - `/rest/v1/` のルートは公開可能キーだと 401 になるため、接続確認には使わない。
+  - 失敗のメッセージには URL が含まれる。
 
 ### スタイリング
 
