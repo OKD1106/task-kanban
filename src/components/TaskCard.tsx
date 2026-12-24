@@ -1,13 +1,7 @@
 import { useDraggable } from "@dnd-kit/react";
-import { GripVerticalIcon, PencilIcon, Trash2Icon } from "lucide-react";
 import { useCallback, useEffect, useRef } from "react";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardAction,
-  CardDescription,
-  CardHeader,
-} from "@/components/ui/card";
+import { TaskCardActions } from "@/components/TaskCardActions";
+import { Card, CardDescription, CardHeader } from "@/components/ui/card";
 import type { Task } from "@/lib/tasks/tasks";
 
 export function TaskCard({
@@ -52,41 +46,13 @@ export function TaskCard({
             {task.description}
           </CardDescription>
         )}
-        <CardAction className="flex gap-1">
-          {/* 保存中もフォーカスを保てるよう、disabled ではなく aria-disabled (dnd-kit が付与) にする */}
-          <Button
-            ref={setHandle}
-            variant="ghost"
-            size="icon-sm"
-            className="cursor-grab touch-none aria-disabled:opacity-50"
-            aria-label={`「${task.title}」を移動`}
-            aria-roledescription="ドラッグ可能"
-            title="ドラッグして移動"
-          >
-            <GripVerticalIcon />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={`「${task.title}」を編集`}
-            title="編集"
-            disabled={isMoving}
-            onClick={() => onEdit(task)}
-          >
-            <PencilIcon />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="hover:bg-destructive/10 hover:text-destructive"
-            aria-label={`「${task.title}」を削除`}
-            title="削除"
-            disabled={isMoving}
-            onClick={() => onDelete(task)}
-          >
-            <Trash2Icon />
-          </Button>
-        </CardAction>
+        <TaskCardActions
+          title={task.title}
+          isMoving={isMoving}
+          handleRef={setHandle}
+          onEdit={() => onEdit(task)}
+          onDelete={() => onDelete(task)}
+        />
       </CardHeader>
     </Card>
   );

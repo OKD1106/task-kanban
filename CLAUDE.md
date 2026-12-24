@@ -23,12 +23,19 @@ src/
 │   ├── layout.tsx           # 共通レイアウト
 │   └── globals.css          # グローバルスタイル
 ├── components/
-│   ├── KanbanBoard.tsx          # 一覧の取得と状態管理、ドラッグでの移動
+│   ├── KanbanBoard.tsx          # 画面の組み立てと、開いているダイアログの管理
+│   ├── useTasks.ts              # 一覧の取得、追加・編集・削除・移動の状態管理
+│   ├── BoardSkeleton.tsx        # 読み込み中の表示
+│   ├── BoardLoadError.tsx       # 読み込み失敗の表示と再読み込み
+│   ├── TaskBoard.tsx            # 列の並びと、ドラッグでの移動の受け付け
 │   ├── TaskColumn.tsx           # 列 (ドロップ先)
-│   ├── TaskCard.tsx             # カード (移動用ハンドル、編集、削除)
+│   ├── TaskCard.tsx             # カード (ドラッグの設定と内容の表示)
+│   ├── TaskCardActions.tsx      # カードの操作 (移動用ハンドル、編集、削除)
 │   ├── dragSettings.ts          # dnd-kit のセンサーと読み上げ文言
+│   ├── TaskDialogs.tsx          # 追加・編集・削除のダイアログの切り替え
 │   ├── TaskFormDialog.tsx       # 追加・編集のダイアログ
 │   ├── TaskForm.tsx             # 追加・編集で共用するフォーム
+│   ├── StatusSelect.tsx         # ステータスの選択欄
 │   ├── DeleteConfirmDialog.tsx  # 削除の確認ダイアログ
 │   ├── statusColors.ts          # ステータスの色の目印
 │   ├── useReturnFocus.ts        # ダイアログを閉じたときにフォーカスを戻す
@@ -77,7 +84,7 @@ App Router 構成で、アプリのコードは `src/` 配下。インポート�
 `page.tsx` (Server Component) は見出しと `KanbanBoard` を置くだけで、データはブラウザから Supabase に直接読み書きする (Server Actions や Route Handler は使っていない)。
 
 - コンポーネントは Supabase を直接呼ばず、`src/lib/tasks/tasks.ts` の関数を使う。関数は失敗時に throw し、更新・削除は対象が0件でも失敗になる (`.select().single()`)。
-- 状態は `KanbanBoard` の `useState` で持つ。追加・編集は返ってきた行で、削除は成功後に一覧を更新する (再取得はしない)。
+- タスクの状態は `useTasks` フックで持ち、`KanbanBoard` が呼び出す。開いているダイアログは `KanbanBoard` が持つ。追加・編集は返ってきた行で、削除は成功後に一覧を更新する (再取得はしない)。
 - ドラッグでの移動だけは先に画面を更新し、`updateTaskStatus` で `status` のみを保存する。失敗したら元の列に戻す。保存中のカードは移動・編集・削除できない。
 - Supabase クライアントは最初の操作で作る。レンダリング中に作ると、ビルド時の事前レンダリングで環境変数が必要になる。
 - 入力の上限 (タイトル100文字、説明1000文字) は `validateTaskInput` と DB の check 制約の両方にあるため、変えるときは両方を直す。文字数は DB の `char_length` に合わせてコードポイントで数えるので、`maxLength` 属性は使っていない。

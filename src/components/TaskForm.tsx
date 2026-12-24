@@ -1,26 +1,14 @@
 "use client";
 
 import { useId, useState, type FormEvent } from "react";
-import { statusColors } from "@/components/statusColors";
+import { StatusSelect } from "@/components/StatusSelect";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  statuses,
-  validateTaskInput,
-  type TaskInput,
-  type TaskStatus,
-} from "@/lib/tasks/tasks";
+import { validateTaskInput, type TaskInput } from "@/lib/tasks/tasks";
 
 const emptyInput: TaskInput = { title: "", description: "", status: "todo" };
 
@@ -98,28 +86,12 @@ export function TaskForm({
       </div>
       <div className="flex flex-col gap-2">
         <Label htmlFor={`${id}-status`}>ステータス</Label>
-        <Select
+        <StatusSelect
+          id={`${id}-status`}
           value={input.status}
           disabled={pending}
-          onValueChange={(status) =>
-            setInput({ ...input, status: status as TaskStatus })
-          }
-        >
-          <SelectTrigger id={`${id}-status`} className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent position="popper">
-            {statuses.map(({ value, label }) => (
-              <SelectItem key={value} value={value}>
-                <span
-                  aria-hidden="true"
-                  className={`size-2 rounded-full ${statusColors[value]}`}
-                />
-                {label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          onChange={(status) => setInput({ ...input, status })}
+        />
       </div>
       {error && (
         <Alert variant="destructive">
