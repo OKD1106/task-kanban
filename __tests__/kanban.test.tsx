@@ -1,12 +1,18 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import { KanbanBoard } from "@/components/KanbanBoard";
+import {
+  dragByKeyboard,
+  installDragSupport,
+  touchHandle,
+} from "./helpers/dnd";
 import { buildTask, setupFakeSupabase, type FakeTask } from "./helpers/fakeSupabase";
 import { installRadixSupport } from "./helpers/radix";
 
 beforeAll(installRadixSupport);
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
@@ -406,5 +412,102 @@ describe("削除", () => {
 
     release();
     await (await findColumn("Todo")).findByText("タスクはありません");
+  });
+});
+
+describe("ドラッグでの移動", () => {
+  // 矢印キー1回で 50px 動くため、隣の列 (300px 先) まで6回押す
+  const right = Array<string>(6).fill("ArrowRight");
+  const left = Array<string>(6).fill("ArrowLeft");
+  const heading = { selector: "h3" };
+  const button = (name: string, action: string) =>
+    column(name).getByRole<HTMLButtonElement>("button", {
+      name: `「牛乳を買う」を${action}`,
+    });
+
+  async function renderDraggable(tasks: FakeTask[]) {
+    installDragSupport();
+    return renderBoard(tasks);
+  }
+
+  test.each([
+    ["Todo", "todo", "In Progress", "in_progress", right],
+    ["Done", "done", "In Progress", "in_progress", left],
+  ])(
+    "%s のカードを隣の列に置いた場合、フォームを開かずに移動して保存される",
+    async (from, fromStatus, to, toStatus, moves) => {
+      const server = await renderDraggable([
+        buildTask({ status: fromStatus, description: "2本" }),
+      ]);
+
+      await dragByKeyboard("牛乳を買う", moves);
+
+      expect(column(to).getByText("牛乳を買う", heading)).toBeDefined();
+      expect(column(from).queryByText("牛乳を買う", heading)).toBeNull();
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(server.tasks[0]).toMatchObject({
+        status: toStatus,
+        title: "牛乳を買う",
+        description: "2本",
+      });
+      expect(document.activeElement).toBe(button(to, "移動"));
+    },
+  );
+
+  test("Esc キーで取り消した場合、元の列に残り、保存されない", async () => {
+    const server = await renderDraggable([buildTask()]);
+
+    await dragByKeyboard("牛乳を買う", right, "Escape");
+
+    expect(column("Todo").getByText("牛乳を買う", heading)).toBeDefined();
+    expect(server.requests).not.toContain("PATCH");
+  });
+
+  test("ハンドルに指で触れた場合、長押しせずにすぐつかめる", async () => {
+    await renderDraggable([buildTask()]);
+
+    const handle = await touchHandle("牛乳を買う");
+
+    expect(handle.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.pointerUp(document, { pointerType: "touch" });
+  });
+
+  test("同じ列に置いた場合、保存されない", async () => {
+    const server = await renderDraggable([buildTask()]);
+
+    await dragByKeyboard("牛乳を買う", ["ArrowRight"]);
+
+    expect(column("Todo").getByText("牛乳を買う", heading)).toBeDefined();
+    expect(server.requests).not.toContain("PATCH");
+  });
+
+  test("保存中の場合、移動先に表示され、そのカードは操作できない", async () => {
+    const server = await renderDraggable([buildTask()]);
+    const release = server.hold("PATCH");
+
+    await dragByKeyboard("牛乳を買う", right);
+
+    expect(button("In Progress", "移動").getAttribute("aria-disabled")).toBe(
+      "true",
+    );
+    expect(button("In Progress", "編集").disabled).toBe(true);
+    expect(button("In Progress", "削除").disabled).toBe(true);
+
+    release();
+    await vi.waitFor(() =>
+      expect(button("In Progress", "編集").disabled).toBe(false),
+    );
+  });
+
+  test("保存に失敗した場合、元の列に戻り、エラーが表示される", async () => {
+    const server = await renderDraggable([buildTask()]);
+    server.fail("PATCH");
+
+    await dragByKeyboard("牛乳を買う", right);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("「牛乳を買う」を移動できませんでした");
+    expect(column("Todo").getByText("牛乳を買う", heading)).toBeDefined();
+    expect(column("In Progress").queryByText("牛乳を買う", heading)).toBeNull();
   });
 });

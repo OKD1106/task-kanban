@@ -75,6 +75,20 @@ export async function updateTask(id: string, input: TaskInput): Promise<Task> {
   return toTask(data);
 }
 
+// ドラッグでの移動用。古いタイトルや説明で上書きしないよう、status だけを更新する
+export async function updateTaskStatus(
+  id: string,
+  status: TaskStatus,
+): Promise<Task> {
+  const { data, error } = await tasksTable()
+    .update({ status })
+    .eq("id", id)
+    .select()
+    .single();
+  if (error) throw error;
+  return toTask(data);
+}
+
 export async function deleteTask(id: string): Promise<void> {
   const { error } = await tasksTable().delete().eq("id", id).select().single();
   if (error) throw error;
