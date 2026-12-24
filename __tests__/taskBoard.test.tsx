@@ -15,6 +15,7 @@ const task: Task = {
   description: "",
   status: "todo",
   created_at: "2026-01-01T00:00:00Z",
+  due_date: null,
 };
 
 function renderBoard() {

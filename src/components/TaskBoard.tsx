@@ -2,6 +2,7 @@ import { DragDropProvider, type DragEndEvent } from "@dnd-kit/react";
 import { useState } from "react";
 import { dragPlugins, dragSensors } from "@/components/dragSettings";
 import { TaskColumn } from "@/components/TaskColumn";
+import { sortByDueDate } from "@/lib/tasks/dueDate";
 import { statuses, type Task, type TaskStatus } from "@/lib/tasks/tasks";
 
 type Props = {
@@ -45,7 +46,9 @@ export function TaskBoard({
           <TaskColumn
             key={status.value}
             status={status}
-            tasks={tasks.filter((task) => task.status === status.value)}
+            tasks={sortByDueDate(
+              tasks.filter((task) => task.status === status.value),
+            )}
             movingIds={movingIds}
             focusTaskId={focusTaskId}
             onEdit={onEdit}

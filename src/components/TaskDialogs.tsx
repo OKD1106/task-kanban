@@ -30,7 +30,7 @@ export function TaskDialogs({
         <TaskFormDialog
           key="add"
           title="タスクを追加"
-          description="タイトル、説明、ステータスを入力してください。"
+          description="タイトル、説明、ステータス、期限を入力してください。"
           submitLabel="追加"
           failureMessage="追加できませんでした。時間をおいてもう一度お試しください"
           onClose={onClose}
@@ -41,7 +41,7 @@ export function TaskDialogs({
         />
       );
     case "edit": {
-      const { id, title, description, status } = dialog.task;
+      const { id, title, description, status, due_date } = dialog.task;
       return (
         <TaskFormDialog
           key="edit"
@@ -49,7 +49,7 @@ export function TaskDialogs({
           description="内容を変更して保存してください。"
           submitLabel="保存"
           failureMessage="保存できませんでした。時間をおいてもう一度お試しください"
-          initialValue={{ title, description, status }}
+          initialValue={{ title, description, status, due_date }}
           onClose={onClose}
           onSubmit={async (input) => {
             await onEdit(id, input);

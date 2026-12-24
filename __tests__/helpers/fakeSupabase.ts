@@ -5,6 +5,7 @@ export type FakeTask = {
   title: string;
   description: string;
   status: string;
+  due_date: string | null;
   created_at: string;
 };
 
@@ -16,6 +17,7 @@ export function buildTask(overrides: Partial<FakeTask> = {}): FakeTask {
     title: "牛乳を買う",
     description: "",
     status: "todo",
+    due_date: null,
     created_at: "2026-01-01T00:00:00Z",
     ...overrides,
   };
