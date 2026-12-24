@@ -10,7 +10,12 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { validateTaskInput, type TaskInput } from "@/lib/tasks/tasks";
 
-const emptyInput: TaskInput = { title: "", description: "", status: "todo" };
+const emptyInput: TaskInput = {
+  title: "",
+  description: "",
+  status: "todo",
+  due_date: null,
+};
 
 type Props = {
   label: string;
@@ -91,6 +96,20 @@ export function TaskForm({
           value={input.status}
           disabled={pending}
           onChange={(status) => setInput({ ...input, status })}
+        />
+      </div>
+      <div className="flex flex-col gap-2">
+        <Label htmlFor={`${id}-due-date`}>期限（任意）</Label>
+        <Input
+          id={`${id}-due-date`}
+          type="date"
+          // カレンダーのアイコンが暗い背景に埋もれないようにする
+          className="dark:[color-scheme:dark]"
+          value={input.due_date ?? ""}
+          readOnly={pending}
+          onChange={(e) =>
+            setInput({ ...input, due_date: e.target.value || null })
+          }
         />
       </div>
       {error && (

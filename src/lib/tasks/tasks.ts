@@ -12,6 +12,8 @@ export type TaskInput = {
   title: string;
   description: string;
   status: TaskStatus;
+  // "YYYY-MM-DD"。期限なしは null
+  due_date: string | null;
 };
 
 export type Task = TaskInput & {
@@ -26,7 +28,11 @@ const descriptionMaxLength = 1000;
 const countCharacters = (value: string) => [...value].length;
 
 // 問題があればエラーメッセージを返す。値は前後の空白を除いた状態で渡す。
-export function validateTaskInput({ title, description }: TaskInput) {
+export function validateTaskInput({
+  title,
+  description,
+  due_date,
+}: TaskInput) {
   if (!title) {
     return "タイトルを入力してください";
   }
@@ -35,6 +41,10 @@ export function validateTaskInput({ title, description }: TaskInput) {
   }
   if (countCharacters(description) > descriptionMaxLength) {
     return `説明は${descriptionMaxLength}文字以内で入力してください`;
+  }
+  // 日付の入力欄は5桁以上の年も入力できる
+  if (due_date !== null && !/^\d{4}-\d{2}-\d{2}$/.test(due_date)) {
+    return "期限の年は4桁で入力してください";
   }
   return null;
 }

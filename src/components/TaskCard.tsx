@@ -1,5 +1,6 @@
 import { useDraggable } from "@dnd-kit/react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { DueDate } from "@/components/DueDate";
 import { TaskCardActions } from "@/components/TaskCardActions";
 import { Card, CardDescription, CardHeader } from "@/components/ui/card";
 import type { Task } from "@/lib/tasks/tasks";
@@ -45,6 +46,9 @@ export function TaskCard({
           <CardDescription className="wrap-anywhere whitespace-pre-wrap">
             {task.description}
           </CardDescription>
+        )}
+        {task.due_date && (
+          <DueDate dueDate={task.due_date} isDone={task.status === "done"} />
         )}
         <TaskCardActions
           title={task.title}

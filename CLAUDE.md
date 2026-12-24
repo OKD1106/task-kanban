@@ -30,6 +30,7 @@ src/
 │   ├── TaskBoard.tsx            # 列の並びと、ドラッグでの移動の受け付け
 │   ├── TaskColumn.tsx           # 列 (ドロップ先)
 │   ├── TaskCard.tsx             # カード (ドラッグの設定と内容の表示)
+│   ├── DueDate.tsx              # カードの期限表示
 │   ├── TaskCardActions.tsx      # カードの操作 (移動用ハンドル、編集、削除)
 │   ├── dragSettings.ts          # dnd-kit のセンサーと読み上げ文言
 │   ├── TaskDialogs.tsx          # 追加・編集・削除のダイアログの切り替え
@@ -43,6 +44,7 @@ src/
 ├── lib/
 │   ├── utils.ts                 # cn (shadcn CLI が生成)
 │   ├── tasks/tasks.ts           # タスクの型、ステータス定義、入力検証、CRUD
+│   ├── tasks/dueDate.ts         # 期限の判定、表示形式、並び順
 │   └── supabase/
 │       ├── client.ts            # Supabase クライアントの作成
 │       ├── database.types.ts    # テーブルの型 (Supabase MCP で生成)
@@ -88,6 +90,7 @@ App Router 構成で、アプリのコードは `src/` 配下。インポート�
 - ドラッグでの移動だけは先に画面を更新し、`updateTaskStatus` で `status` のみを保存する。失敗したら元の列に戻す。保存中のカードは移動・編集・削除できない。
 - Supabase クライアントは最初の操作で作る。レンダリング中に作ると、ビルド時の事前レンダリングで環境変数が必要になる。
 - 入力の上限 (タイトル100文字、説明1000文字) は `validateTaskInput` と DB の check 制約の両方にあるため、変えるときは両方を直す。文字数は DB の `char_length` に合わせてコードポイントで数えるので、`maxLength` 属性は使っていない。
+- 期限日 (`due_date`) は任意で、`YYYY-MM-DD` の文字列で扱う。「今日」は端末の日付で判定し、3日後までを「まもなく」とする。Done には警告を出さない。列の中は期限の近い順 (期限なしは後ろ、同じ期限は作成順)。
 - ステータスを増やすときは、`tasks.ts` の `statuses` と DB の check 制約を直す。
 
 ### Next.js の設定 (`next.config.ts`)
@@ -107,7 +110,7 @@ App Router 構成で、アプリのコードは `src/` 配下。インポート�
 - クライアントは `src/lib/supabase/client.ts` の `createSupabaseClient()` で作る (`@supabase/supabase-js`)。
 - `NEXT_PUBLIC_` の値はブラウザに公開される。secret キーや `service_role` キーは入れない。公開可能キーで誰でもアクセスできるため、テーブルを作るときは RLS を有効にする。
 - 認証は未導入。Cookie でセッションを扱う場合は `@supabase/ssr` の追加が必要。
-- テーブルは `public.tasks` のみ。列は `id` (uuid)、`title`、`description` (既定は空文字)、`status` (`todo` / `in_progress` / `done`)、`created_at`。一覧は `created_at` の昇順。
+- テーブルは `public.tasks` のみ。列は `id` (uuid)、`title`、`description` (既定は空文字)、`status` (`todo` / `in_progress` / `done`)、`due_date` (date、null 可)、`created_at`。一覧は `created_at` の昇順。
 - `tasks` は RLS 有効で、`anon` に select / insert / update / delete を許可している (ポリシーの条件はすべて `true`)。URL を知る人は誰でも操作できる。認証を導入するときは、`authenticated` への権限付与 (現在はない) とポリシーの見直しが必要。
 - スキーマの変更は Supabase MCP の `apply_migration` で行う。マイグレーションはリモートにだけあり、リポジトリに SQL ファイルはない。
   - 新しいテーブルでは、RLS の有効化、ポリシー、ロールへの `grant` をまとめて指定する。

@@ -15,7 +15,12 @@ async function renderTasks(initial: FakeTask[] = [buildTask()]) {
   return { server, result };
 }
 
-const input = { title: "掃除", description: "", status: "todo" } as const;
+const input = {
+  title: "掃除",
+  description: "",
+  status: "todo",
+  due_date: null,
+} as const;
 
 describe("読み込み", () => {
   test("取得に失敗した場合は error になり、再読み込みすると一覧を取得する", async () => {

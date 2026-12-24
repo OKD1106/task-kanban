@@ -12,6 +12,7 @@ const task: Task = {
   description: "2本",
   status: "done",
   created_at: "2026-01-01T00:00:00Z",
+  due_date: null,
 };
 
 function renderDialogs(dialog: TaskDialog | null) {
@@ -48,6 +49,7 @@ test("追加した場合、入力内容を渡してから閉じる", async () =>
     title: "掃除",
     description: "",
     status: "todo",
+    due_date: null,
   });
 });
 
@@ -64,6 +66,7 @@ test("編集した場合、現在の内容を初期値にして、対象の id �
     title: "牛乳を買う",
     description: "2本",
     status: "done",
+    due_date: null,
   });
 });
 
