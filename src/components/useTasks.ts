@@ -38,6 +38,7 @@ export function useTasks() {
   }, [reloadCount]);
 
   function reload() {
+    setMoveError(null);
     setLoadState("loading");
     setReloadCount((count) => count + 1);
   }
@@ -46,6 +47,7 @@ export function useTasks() {
   async function addTask(input: TaskInput) {
     const created = await createTask(input);
     setTasks((current) => [...current, created]);
+    setMoveError(null);
   }
 
   async function editTask(id: string, input: TaskInput) {
@@ -53,11 +55,13 @@ export function useTasks() {
     setTasks((current) =>
       current.map((task) => (task.id === updated.id ? updated : task)),
     );
+    setMoveError(null);
   }
 
   async function removeTask(id: string) {
     await deleteTask(id);
     setTasks((current) => current.filter((task) => task.id !== id));
+    setMoveError(null);
   }
 
   function setStatus(id: string, status: TaskStatus) {
@@ -68,6 +72,8 @@ export function useTasks() {
 
   // 先に画面を移動し、保存に失敗したら元の列に戻す
   async function moveTask(task: Task, status: TaskStatus) {
+    // 保存中のカードは、ロールバック先がずれないよう再度は動かさない
+    if (movingIds.includes(task.id)) return;
     setMoveError(null);
     setMovingIds((current) => [...current, task.id]);
     setStatus(task.id, status);

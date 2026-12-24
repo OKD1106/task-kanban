@@ -1,5 +1,5 @@
 import { useDraggable } from "@dnd-kit/react";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { TaskCardActions } from "@/components/TaskCardActions";
 import { Card, CardDescription, CardHeader } from "@/components/ui/card";
 import type { Task } from "@/lib/tasks/tasks";
@@ -31,11 +31,11 @@ export function TaskCard({
     [handleRef],
   );
 
-  // 移動先の列で作り直されたときだけ、フォーカスを戻す
+  // 移動先の列で作り直されたときだけ、フォーカスを戻す (作成時の値を使う)
+  const [focusOnMount] = useState(shouldFocus);
   useEffect(() => {
-    if (shouldFocus) handleElement.current?.focus();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (focusOnMount) handleElement.current?.focus();
+  }, [focusOnMount]);
 
   return (
     <Card ref={ref} size="sm" className="shadow-xs transition-shadow hover:shadow-md">
